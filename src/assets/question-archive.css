@@ -878,3 +878,57 @@
     transition: none;
   }
 }
+
+/* Subtópicos das questões (fork enem-api-ia): etiquetas no card e filtro na lista. */
+.question-archive-card-subtopics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.question-archive-card-subtopics span {
+  padding: 4px 9px;
+  color: var(--qb-muted);
+  border: 1px solid var(--qa-border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.question-archive-subtopic-filter {
+  width: min(100%, 300px);
+  flex-shrink: 0;
+}
+
+@media (max-width: 760px) {
+  .question-archive-results-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .question-archive-subtopic-filter {
+    width: 100%;
+  }
+}
+
+.question-archive-subtopic-all-years {
+  margin-top: 8px;
+  padding: 0;
+  color: var(--qb-blue);
+  background: none;
+  border: 0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.question-archive-subtopic-all-years:hover {
+  text-decoration: underline;
+}
+
+/* Progresso de "Todos os anos": a lista continua visível embaixo. */
+.question-archive-progress {
+  min-height: 0;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+}
