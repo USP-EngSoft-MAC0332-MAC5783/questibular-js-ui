@@ -5,6 +5,7 @@ import { getExamResult, getStudentExamResults } from '@/services/exams'
 import { logout } from '@/services/auth'
 import AttemptScoreDialog from '@/components/AttemptScoreDialog.vue'
 import QuestionResolution from '@/components/QuestionResolution.vue' // botão "Ver resolução" (IA) na revisão
+import DifficultyIndex from '@/components/DifficultyIndex.vue' // índice de dificuldades (áreas e subtópicos)
 import '../assets/simulados.css'
 import '../assets/desempenho.css'
 
@@ -331,6 +332,8 @@ onMounted(async () => {
               </div>
             </div>
             <p v-if="!areaResults.length" class="desempenho-empty">Nenhuma área foi calculada.</p>
+            <!-- Índice que abre e mostra onde o aluno tem mais dificuldade (começa sempre fechado). -->
+            <DifficultyIndex v-if="history.length" :areas="areaResults" :attempts="history" />
           </article>
         </section>
 

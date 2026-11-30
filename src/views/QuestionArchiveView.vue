@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { logout } from '@/services/auth'
 import { formatQuestionMarkdown, questionPreview } from '@/utils/questionText'
 import {
@@ -8,6 +8,7 @@ import {
   getQuestionArchiveYears,
 } from '@/services/questionArchive'
 import QuestionResolution from '@/components/QuestionResolution.vue' // resolução por IA ao mostrar a resposta
+import { questionSubtopics, subtopicLabel } from '@/utils/subtopics' // subtópicos do fork enem-api-ia
 import '../assets/question-archive.css'
 
 const topics = [
@@ -17,11 +18,22 @@ const topics = [
   { id: 'matematica', title: 'Matemática', icon: 'bi-calculator' },
 ]
 
+// Valor do <select> de ano para "Todos os anos" (busca por subtópico em todas as provas).
+const ALL_YEARS = 'todos'
+
 const router = useRouter()
+// Filtros vindos da URL (links de subtópico do índice de dificuldades do Meu desempenho):
+// /acervo-questoes?area=matematica&subtopico=MAT_RAZAO_PROPORCAO&ano=todos
+const routeQuery = useRoute().query ?? {}
+const queryTopic = topics.some(topic => topic.id === routeQuery.area) ? routeQuery.area : null
 const years = ref([])
-const selectedYear = ref('')
-const selectedTopic = ref(topics[0].id)
+// Antes: const selectedYear = ref('')
+const selectedYear = ref(routeQuery.ano === ALL_YEARS ? ALL_YEARS : '')
+// Antes: const selectedTopic = ref(topics[0].id)
+const selectedTopic = ref(queryTopic ?? topics[0].id)
 const searchTerm = ref('')
+// Antes: const selectedSubtopic = ref('')
+const selectedSubtopic = ref(queryTopic && typeof routeQuery.subtopico === 'string' ? routeQuery.subtopico : '') // '' = todos os subtópicos da área
 const loadedQuestions = ref([])
 const activeQuestion = ref(null)
 const dialogElement = ref(null)
@@ -32,6 +44,7 @@ const isLoadingQuestions = ref(false)
 const errorMessage = ref('')
 const questionCache = new Map()
 const visibleQuestionLimit = ref(20)
+const yearsLoadedCount = ref(0) // progresso ao carregar "Todos os anos"
 
 let activeController = null
 let loadSequence = 0
@@ -54,6 +67,9 @@ const userName = user?.name?.trim() || (isTeacher ? 'Professor' : 'Aluno')
 const userInitial = userName.charAt(0).toLocaleUpperCase('pt-BR')
 const userRole = isTeacher ? 'Professor' : 'Aluno'
 
+const isAllYears = computed(() => selectedYear.value === ALL_YEARS)
+const selectedYearLabel = computed(() => (isAllYears.value ? 'todos os anos' : selectedYear.value))
+
 const selectedTopicTitle = computed(() =>
   topics.find(topic => topic.id === selectedTopic.value)?.title || 'Questões'
 )
@@ -70,6 +86,8 @@ function questionSearchText(question) {
     question.title,
     question.context,
     question.alternativesIntroduction,
+    // A busca por texto também encontra a questão pelo nome do subtópico (ex.: "trigonometria").
+    ...questionSubtopics(question).map(subtopicLabel),
     ...(question.alternatives ?? []).flatMap(alternative => [
       alternative.text,
       alternative.letter,
@@ -82,8 +100,21 @@ const filteredQuestions = computed(() => {
 
   return loadedQuestions.value
     .filter(question => question.discipline === selectedTopic.value)
+    .filter(question => !selectedSubtopic.value || questionSubtopics(question).includes(selectedSubtopic.value))
     .filter(question => !search || normalizeText(questionSearchText(question)).includes(search))
     .sort((a, b) => Number(b.year) - Number(a.year) || Number(a.index) - Number(b.index))
+})
+
+// Subtópicos que aparecem nas questões da área e do ano escolhidos, com a quantidade de cada um.
+const subtopicOptions = computed(() => {
+  const counts = new Map()
+  for (const question of loadedQuestions.value) {
+    if (question.discipline !== selectedTopic.value) continue
+    for (const id of questionSubtopics(question)) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return [...counts]
+    .map(([id, count]) => ({ id, count, label: subtopicLabel(id) }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
 })
 
 const visibleQuestions = computed(() =>
@@ -111,17 +142,28 @@ async function loadQuestionsForSelection() {
   const controller = new AbortController()
   activeController = controller
   const sequence = ++loadSequence
-  const requestedYears = [Number(selectedYear.value)]
+  // Antes: const requestedYears = [Number(selectedYear.value)]
+  // "Todos os anos" pede todas as provas. Os anos já carregados vêm do cache.
+  const requestedYears = isAllYears.value ? [...years.value] : [Number(selectedYear.value)]
   const pendingYears = requestedYears.filter(year => !questionCache.has(year))
+  const showLoadedYears = () => {
+    loadedQuestions.value = requestedYears.flatMap(year => questionCache.get(year) ?? [])
+    yearsLoadedCount.value = requestedYears.filter(year => questionCache.has(year)).length
+  }
 
   errorMessage.value = ''
   isLoadingQuestions.value = true
   visibleQuestionLimit.value = 20
+  // Em "Todos os anos" a lista aparece já com os anos em cache e cresce a cada prova carregada,
+  // porque carregar as 15 provas leva cerca de 1 minuto (a API limita 50 questões por página e
+  // 10 requisições a cada 10 s).
+  if (isAllYears.value) showLoadedYears()
 
   try {
     for (const year of pendingYears) {
       const questions = await getQuestionArchiveQuestions(year, controller.signal)
       if (!controller.signal.aborted) questionCache.set(year, questions)
+      if (isAllYears.value && sequence === loadSequence && !controller.signal.aborted) showLoadedYears()
     }
 
     if (sequence !== loadSequence || controller.signal.aborted) return
@@ -139,6 +181,21 @@ watch(selectedYear, loadQuestionsForSelection)
 watch([selectedTopic, searchTerm], () => {
   visibleQuestionLimit.value = 20
 })
+// Ao trocar de área, volta para "Todos os subtópicos". Ao trocar de ano, mantém o subtópico se ele
+// existir nas questões carregadas (assim dá para escolher o subtópico e depois "Todos os anos").
+watch(selectedTopic, () => {
+  selectedSubtopic.value = ''
+})
+watch(subtopicOptions, options => {
+  // Em "Todos os anos" as provas chegam aos poucos: espera terminar antes de descartar o subtópico.
+  if (isAllYears.value && isLoadingQuestions.value) return
+  if (selectedSubtopic.value && !options.some(option => option.id === selectedSubtopic.value)) {
+    selectedSubtopic.value = ''
+  }
+})
+watch(selectedSubtopic, () => {
+  visibleQuestionLimit.value = 20
+})
 
 async function loadYears() {
   isLoadingYears.value = true
@@ -148,7 +205,9 @@ async function loadYears() {
     if (!years.value.length) {
       throw new Error('A API do ENEM não informou anos de prova disponíveis.')
     }
-    if (!selectedYear.value || !years.value.includes(Number(selectedYear.value))) {
+    // Antes: if (!selectedYear.value || !years.value.includes(Number(selectedYear.value))) {
+    // "Todos os anos" (vindo da URL) também é um valor válido.
+    if (!selectedYear.value || (!isAllYears.value && !years.value.includes(Number(selectedYear.value)))) {
       selectedYear.value = String(years.value[0])
     } else {
       await loadQuestionsForSelection()
@@ -277,7 +336,10 @@ onBeforeUnmount(() => {
         <div class="question-archive-filters">
           <label class="question-archive-filter">
             <span>Ano da prova</span>
-            <select v-model="selectedYear" :disabled="isLoadingYears || isLoadingQuestions || !years.length">
+            <!-- Antes: :disabled="isLoadingYears || isLoadingQuestions || !years.length"
+                 Em "Todos os anos" o ano pode ser trocado durante o carregamento (que é longo). -->
+            <select v-model="selectedYear" :disabled="isLoadingYears || (isLoadingQuestions && !isAllYears) || !years.length">
+              <option v-if="years.length" :value="ALL_YEARS">Todos os anos</option>
               <option v-for="year in years" :key="year" :value="String(year)">{{ year }}</option>
             </select>
           </label>
@@ -288,7 +350,7 @@ onBeforeUnmount(() => {
               <input
                 v-model="searchTerm"
                 type="search"
-                placeholder="Título, enunciado ou alternativa"
+                placeholder="Título, enunciado ou subtópico"
                 autocomplete="off"
               />
             </span>
@@ -322,7 +384,7 @@ onBeforeUnmount(() => {
           <div>
             <h2 id="question-archive-results-title">{{ selectedTopicTitle }}</h2>
             <p>
-              ENEM {{ selectedYear }}
+              ENEM {{ selectedYearLabel }}
               <span aria-hidden="true">·</span>
               {{ filteredQuestions.length }} {{ filteredQuestions.length === 1 ? 'questão' : 'questões' }}
             </p>
@@ -330,9 +392,37 @@ onBeforeUnmount(() => {
           <span v-if="searchTerm.trim()" class="question-archive-search-tag">
             Busca: “{{ searchTerm.trim() }}”
           </span>
+          <!-- Filtro por subtópico dentro da área escolhida (fork enem-api-ia). -->
+          <div v-if="subtopicOptions.length" class="question-archive-subtopic-filter">
+            <label class="question-archive-filter">
+              <span>Subtópico</span>
+              <select v-model="selectedSubtopic" :disabled="isLoadingQuestions && !isAllYears">
+                <option value="">Todos os subtópicos</option>
+                <option v-for="option in subtopicOptions" :key="option.id" :value="option.id">
+                  {{ option.label }} ({{ option.count }})
+                </option>
+              </select>
+            </label>
+            <button
+              v-if="selectedSubtopic && !isAllYears"
+              class="question-archive-subtopic-all-years"
+              type="button"
+              @click="selectedYear = ALL_YEARS"
+            >
+              Ver em todos os anos
+            </button>
+          </div>
         </header>
 
-        <p v-if="isLoadingYears || isLoadingQuestions" class="question-archive-state" role="status">
+        <p v-if="isAllYears && isLoadingQuestions && !errorMessage" class="question-archive-state question-archive-progress" role="status">
+          <span class="question-archive-spinner" aria-hidden="true"></span>
+          Carregando todas as provas: {{ yearsLoadedCount }} de {{ years.length }} anos.
+          A lista abaixo já mostra os anos carregados.
+        </p>
+
+        <!-- Antes: v-if="isLoadingYears || isLoadingQuestions". Em "Todos os anos" a lista
+             continua visível durante o carregamento (o progresso aparece acima). -->
+        <p v-if="isLoadingYears || (isLoadingQuestions && !isAllYears)" class="question-archive-state" role="status">
           <span class="question-archive-spinner" aria-hidden="true"></span>
           {{ isLoadingYears ? 'Buscando anos disponíveis...' : 'Carregando questões do ENEM...' }}
         </p>
@@ -359,6 +449,10 @@ onBeforeUnmount(() => {
               <span>ENEM {{ question.year }}</span>
               <span v-if="question.language">{{ question.language }}</span>
               <span>Questão {{ question.index }}</span>
+            </span>
+            <!-- Subtópicos da questão (fork enem-api-ia). Sem classificação, não mostra nada. -->
+            <span v-if="questionSubtopics(question).length" class="question-archive-card-subtopics">
+              <span v-for="id in questionSubtopics(question)" :key="id">{{ subtopicLabel(id) }}</span>
             </span>
             <strong>{{ question.title || `Questão ${question.index}` }}</strong>
             <span class="question-archive-preview">
