@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { getExamResult, getStudentExamResults } from '@/services/exams'
 import { logout } from '@/services/auth'
 import AttemptScoreDialog from '@/components/AttemptScoreDialog.vue'
+import QuestionResolution from '@/components/QuestionResolution.vue' // botão "Ver resolução" (IA) na revisão
 import '../assets/simulados.css'
 import '../assets/desempenho.css'
 
@@ -433,6 +434,8 @@ onMounted(async () => {
                 <img v-if="alternative.file" :src="alternative.file" :alt="`Alternativa ${alternative.letter}`" />
               </li>
             </ul>
+            <!-- Resolução gerada por IA (fork enem-api-ia); mesmo componente da tela Início -->
+            <QuestionResolution :resolution="question.resolucao" />
           </article>
         </div>
 

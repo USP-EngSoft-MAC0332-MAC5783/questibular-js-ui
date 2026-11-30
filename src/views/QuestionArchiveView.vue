@@ -7,6 +7,7 @@ import {
   getQuestionArchiveQuestions,
   getQuestionArchiveYears,
 } from '@/services/questionArchive'
+import QuestionResolution from '@/components/QuestionResolution.vue' // resolução por IA ao mostrar a resposta
 import '../assets/question-archive.css'
 
 const topics = [
@@ -461,6 +462,14 @@ onBeforeUnmount(() => {
           <p v-else-if="!correctAlternativeAvailable" class="question-archive-answer-unavailable" role="status">
             O gabarito desta questão não está disponível.
           </p>
+
+          <!-- Ao mostrar a resposta, mostra também a resolução por IA (fork enem-api-ia), já aberta.
+               Mesmo componente da revisão das telas Início e Meu desempenho. -->
+          <QuestionResolution
+            v-if="isAnswerShown"
+            :resolution="activeQuestion.resolucao"
+            :show-toggle="false"
+          />
         </div>
 
         <footer class="question-archive-dialog-actions">
