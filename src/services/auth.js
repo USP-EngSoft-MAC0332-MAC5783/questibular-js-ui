@@ -209,6 +209,24 @@ export const resetPassword = async ({ email, token, newPassword }) => {
     })
   } catch {
     throw new Error('Não foi possível conectar ao servidor. Tente novamente em instantes.')
+  }
+
+  const data = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    const validationErrors = Object.values(data?.errors || {})
+      .flat()
+      .filter(message => typeof message === 'string')
+      .join(' ')
+
+    throw new Error(
+      data?.detail || validationErrors || data?.title || 'Não foi possível redefinir a senha.'
+    )
+  }
+
+  return data
+}
+
 export const updateUserProfile = async ({ name, classCode = null }) => {
   let token = localStorage.getItem('@Questibular:token')
   if (!token) {
@@ -253,11 +271,6 @@ export const updateUserProfile = async ({ name, classCode = null }) => {
       .join(' ')
 
     throw new Error(
-      data?.detail || validationErrors || data?.title || 'Não foi possível redefinir a senha.'
-    )
-  }
-
-  return data
       data?.detail || validationErrors || data?.title || 'Não foi possível atualizar o perfil.'
     )
   }
