@@ -1,5 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
+import { forgotPassword, resetPassword } from '@/services/auth'
+import { validarSenha } from '@/utils/validators'
 
 const props = defineProps({
   modelValue: {
@@ -20,6 +22,8 @@ const email = ref('')
 const code = ref('')
 const newPassword = ref('')
 const statusMessage = ref('')
+const statusType = ref('warning')
+const isLoading = ref(false)
 
 watch(
   () => props.modelValue,
@@ -27,6 +31,7 @@ watch(
     if (isOpen) {
       email.value = props.initialEmail
       statusMessage.value = ''
+      statusType.value = 'warning'
       if (!dialog.value?.open) dialog.value?.showModal()
     } else if (dialog.value?.open) {
       dialog.value.close()
@@ -43,16 +48,59 @@ watch(
 )
 
 const closeDialog = () => {
+  if (isLoading.value) return
   emit('update:modelValue', false)
 }
 
-const handleSubmit = () => {
-  statusMessage.value = mode.value === 'request'
-    ? 'Não foi possível enviar o código: o backend disponível ainda não possui um endpoint de recuperação de senha.'
-    : 'Não foi possível trocar a senha: o backend disponível ainda não possui um endpoint para validar o código e redefinir a senha.'
+const handleSubmit = async () => {
+  if (isLoading.value) return
+
+  statusMessage.value = ''
+
+  if (mode.value === 'reset') {
+    const errosSenha = validarSenha(newPassword.value)
+    if (errosSenha.length) {
+      statusType.value = 'danger'
+      statusMessage.value = errosSenha.join(' ')
+      return
+    }
+  }
+
+  isLoading.value = true
+  try {
+    if (mode.value === 'request') {
+      const response = await forgotPassword(email.value)
+      mode.value = 'reset'
+      statusType.value = 'success'
+      statusMessage.value =
+        response?.message ||
+        'Se o e-mail estiver cadastrado, enviamos o código de recuperação. Verifique sua caixa de entrada.'
+    } else {
+      const response = await resetPassword({
+        email: email.value,
+        token: code.value,
+        newPassword: newPassword.value
+      })
+      statusType.value = 'success'
+      statusMessage.value =
+        response?.message || 'Senha redefinida com sucesso! Você já pode entrar com a nova senha.'
+      code.value = ''
+      newPassword.value = ''
+
+      setTimeout(() => {
+        emit('update:modelValue', false)
+      }, 1600)
+    }
+  } catch (error) {
+    statusType.value = 'danger'
+    statusMessage.value = error.message || 'Ocorreu um erro ao processar sua solicitação.'
+  } finally {
+    isLoading.value = false
+  }
 }
 
 const changeMode = (nextMode) => {
+  if (isLoading.value) return
   mode.value = nextMode
   statusMessage.value = ''
 }
@@ -120,6 +168,7 @@ const changeMode = (nextMode) => {
             autocomplete="email"
             placeholder="seunome@email.com"
             required
+            :disabled="isLoading"
           />
         </div>
 
@@ -133,6 +182,7 @@ const changeMode = (nextMode) => {
               name="code"
               autocomplete="one-time-code"
               required
+              :disabled="isLoading"
             />
           </div>
 
@@ -146,16 +196,26 @@ const changeMode = (nextMode) => {
               autocomplete="new-password"
               minlength="8"
               required
+              :disabled="isLoading"
             />
           </div>
         </template>
 
-        <div v-if="statusMessage" class="alert alert-warning recovery-status" role="status">
+        <div
+          v-if="statusMessage"
+          :class="['alert', `alert-${statusType}`, 'recovery-status']"
+          role="status"
+        >
           {{ statusMessage }}
         </div>
 
-        <button class="submit-button" type="submit">
-          {{ mode === 'request' ? 'Enviar código' : 'Trocar senha' }}
+        <button class="submit-button" type="submit" :disabled="isLoading">
+          <template v-if="isLoading">
+            {{ mode === 'request' ? 'Enviando...' : 'Trocando senha...' }}
+          </template>
+          <template v-else>
+            {{ mode === 'request' ? 'Enviar código' : 'Trocar senha' }}
+          </template>
         </button>
       </form>
     </div>
@@ -319,6 +379,30 @@ const changeMode = (nextMode) => {
   background: var(--recovery-alert-bg);
   color: var(--recovery-alert-text);
   font-size: 13px;
+}
+
+.recovery-status.alert-success {
+  border-color: #badbcc;
+  background: #d1e7dd;
+  color: #0f5132;
+}
+
+.recovery-status.alert-danger {
+  border-color: #f5c2c7;
+  background: #f8d7da;
+  color: #842029;
+}
+
+:global(:root[data-theme='dark'] .recovery-status.alert-success) {
+  border-color: #1f513a;
+  background: #143626;
+  color: #9ee2bf;
+}
+
+:global(:root[data-theme='dark'] .recovery-status.alert-danger) {
+  border-color: #6b262d;
+  background: #3d181c;
+  color: #f5a3ab;
 }
 
 .recovery-form .submit-button {
