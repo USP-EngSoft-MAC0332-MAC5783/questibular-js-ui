@@ -159,3 +159,61 @@ export const logout = async () => {
     localStorage.removeItem('@Questibular:user')
   }
 }
+
+export const forgotPassword = async (email) => {
+  let response
+
+  try {
+    response = await fetch(`${API_URL}/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    })
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente em instantes.')
+  }
+
+  const data = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    const validationErrors = Object.values(data?.errors || {})
+      .flat()
+      .filter(message => typeof message === 'string')
+      .join(' ')
+
+    throw new Error(
+      data?.detail || validationErrors || data?.title || 'Não foi possível enviar o código de recuperação.'
+    )
+  }
+
+  return data
+}
+
+export const resetPassword = async ({ email, token, newPassword }) => {
+  let response
+
+  try {
+    response = await fetch(`${API_URL}/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, token, newPassword })
+    })
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente em instantes.')
+  }
+
+  const data = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    const validationErrors = Object.values(data?.errors || {})
+      .flat()
+      .filter(message => typeof message === 'string')
+      .join(' ')
+
+    throw new Error(
+      data?.detail || validationErrors || data?.title || 'Não foi possível redefinir a senha.'
+    )
+  }
+
+  return data
+}
