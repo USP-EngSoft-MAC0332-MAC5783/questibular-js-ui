@@ -4,6 +4,8 @@ import { RouterLink, useRouter } from 'vue-router'
 import { getExamResult, getStudentExamResults } from '@/services/exams'
 import { logout } from '@/services/auth'
 import AttemptScoreDialog from '@/components/AttemptScoreDialog.vue'
+import QuestionResolution from '@/components/QuestionResolution.vue' // botão "Ver resolução" (IA) na revisão
+import DifficultyIndex from '@/components/DifficultyIndex.vue' // índice de dificuldades (áreas e subtópicos)
 import '../assets/simulados.css'
 import '../assets/desempenho.css'
 
@@ -330,6 +332,8 @@ onMounted(async () => {
               </div>
             </div>
             <p v-if="!areaResults.length" class="desempenho-empty">Nenhuma área foi calculada.</p>
+            <!-- Índice que abre e mostra onde o aluno tem mais dificuldade (começa sempre fechado). -->
+            <DifficultyIndex v-if="history.length" :areas="areaResults" :attempts="history" />
           </article>
         </section>
 
@@ -433,6 +437,8 @@ onMounted(async () => {
                 <img v-if="alternative.file" :src="alternative.file" :alt="`Alternativa ${alternative.letter}`" />
               </li>
             </ul>
+            <!-- Resolução gerada por IA (fork enem-api-ia); mesmo componente da tela Início -->
+            <QuestionResolution :resolution="question.resolucao" />
           </article>
         </div>
 

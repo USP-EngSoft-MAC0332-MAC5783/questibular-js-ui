@@ -1,4 +1,7 @@
-const ENEM_API_URL = 'https://api.enem.dev/v1'
+// Antes: const ENEM_API_URL = 'https://api.enem.dev/v1'
+// Agora o acervo usa o fork enem-api-ia (github.com/RodrigoRLS2/enem-api-ia), compatível com a
+// api.enem.dev: mesmas rotas, dados e erros; só acrescenta os campos `resolucao` e `subtopicos`.
+const ENEM_API_URL = 'https://enem-api-ia.vercel.app/v1'
 const PAGE_SIZE = 50
 
 function waitForRetry(delay, signal) {

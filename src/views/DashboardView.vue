@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { getMe, logout } from '@/services/auth'
 import AttemptScoreDialog from '@/components/AttemptScoreDialog.vue'
+import QuestionResolution from '@/components/QuestionResolution.vue' // botão "Ver resolução" (IA) na revisão
 import { scoreDisciplines } from '@/utils/scoreDisciplines'
 import {
   getExamResult,
@@ -220,7 +221,7 @@ async function loadTeacherStudentDashboard(studentId) {
 }
 
 async function openReview(item) {
-  const attemptId = item?.attemptId || item?.exam?.id
+  const attemptId = item?.attemptId || item?.id
   if (!attemptId) {
     errorMessage.value = 'Não foi possível identificar este simulado.'
     return
@@ -567,6 +568,9 @@ onMounted(async () => {
                 <img v-if="alternative.file" :src="alternative.file" :alt="`Alternativa ${alternative.letter}`" />
               </li>
             </ul>
+
+            <!-- Resolução gerada por IA (fork enem-api-ia); mesmo componente da tela Meu desempenho -->
+            <QuestionResolution :resolution="question.resolucao" />
           </article>
         </div>
 

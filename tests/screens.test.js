@@ -430,8 +430,65 @@ describe('acervo e área do professor', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
     await wrapper.get('button.question-archive-primary-button').trigger('click')
     expect(wrapper.get('[role="status"]').text()).toContain('Resposta correta: A')
+    // Mostrar resposta também abre a resolução por IA (a questão do mock não tem resolução)
+    expect(wrapper.get('.question-resolution-panel').text()).toContain('RESOLUÇÃO CRIADA POR IA')
+    expect(wrapper.text()).toContain('(Questão sem resolução)')
     await wrapper.get('button[aria-label="Fechar questão"]').trigger('click')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it('mostra os subtópicos no card e filtra por subtópico e pela busca', async () => {
+    mocks.getQuestionArchiveQuestions.mockImplementation(async year => [
+      { ...question(1), year, title: 'Questão de Proporção', subtopicos: ['MAT_RAZAO_PROPORCAO', 'MAT_PORCENTAGEM'] },
+      { ...question(2), year, title: 'Questão de Trigonometria', subtopicos: ['MAT_TRIGONOMETRIA_TRIANGULO'] },
+      { ...question(3), year, title: 'Questão sem classificação', subtopicos: null },
+    ])
+    const wrapper = mountScreen(QuestionArchiveView)
+    await flushPromises()
+    const mathTopic = wrapper.findAll('.question-archive-topic')
+      .find(button => button.text().includes('Matemática'))
+    await mathTopic.trigger('click')
+
+    const cards = wrapper.findAll('button.question-archive-card')
+    expect(cards[0].get('.question-archive-card-subtopics').text()).toContain('Razão e proporção')
+    expect(cards[0].text()).toContain('Porcentagem')
+    // Questão sem subtópicos não mostra a área de etiquetas.
+    expect(cards[2].find('.question-archive-card-subtopics').exists()).toBe(false)
+
+    await wrapper.get('.question-archive-subtopic-filter select').setValue('MAT_TRIGONOMETRIA_TRIANGULO')
+    expect(wrapper.findAll('button.question-archive-card')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Questão de Trigonometria')
+
+    // "Ver em todos os anos" carrega as outras provas e mantém o subtópico escolhido.
+    await wrapper.get('.question-archive-subtopic-all-years').trigger('click')
+    await flushPromises()
+    expect(mocks.getQuestionArchiveQuestions).toHaveBeenCalledWith(2024, expect.anything())
+    expect(mocks.getQuestionArchiveQuestions).toHaveBeenCalledWith(2023, expect.anything())
+    expect(wrapper.text()).toContain('ENEM todos os anos')
+    expect(wrapper.get('.question-archive-subtopic-filter select').element.value).toBe('MAT_TRIGONOMETRIA_TRIANGULO')
+
+    await wrapper.get('.question-archive-subtopic-filter select').setValue('')
+    await wrapper.get('input[type="search"]').setValue('porcentagem')
+    // Em todos os anos, a mesma questão do mock aparece uma vez por ano (2024 e 2023).
+    expect(wrapper.findAll('button.question-archive-card')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Questão de Proporção')
+  })
+
+  it('abre o acervo já filtrado pelo link de subtópico do Meu desempenho', async () => {
+    mocks.getQuestionArchiveQuestions.mockImplementation(async year => [
+      { ...question(1), year, title: 'Questão de Proporção', subtopicos: ['MAT_RAZAO_PROPORCAO'] },
+      { ...question(2), year, title: 'Questão de Trigonometria', subtopicos: ['MAT_TRIGONOMETRIA_TRIANGULO'] },
+    ])
+    mocks.route.query = { area: 'matematica', subtopico: 'MAT_RAZAO_PROPORCAO', ano: 'todos' }
+    const wrapper = mountScreen(QuestionArchiveView)
+    await flushPromises()
+    expect(mocks.getQuestionArchiveQuestions).toHaveBeenCalledWith(2024, expect.anything())
+    expect(mocks.getQuestionArchiveQuestions).toHaveBeenCalledWith(2023, expect.anything())
+    expect(wrapper.text()).toContain('ENEM todos os anos')
+    expect(wrapper.get('.question-archive-subtopic-filter select').element.value).toBe('MAT_RAZAO_PROPORCAO')
+    // Uma questão de proporção por ano (2024 e 2023); a de trigonometria fica de fora.
+    expect(wrapper.findAll('button.question-archive-card')).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('Questão de Trigonometria')
   })
 
   it('seleciona, vincula e remove aluno no dashboard do professor', async () => {
