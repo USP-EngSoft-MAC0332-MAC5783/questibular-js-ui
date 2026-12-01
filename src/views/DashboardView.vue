@@ -1,10 +1,10 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { getMe, logout } from '@/services/auth'
-import AttemptScoreDialog from '@/components/AttemptScoreDialog.vue'
-import QuestionResolution from '@/components/QuestionResolution.vue' // botão "Ver resolução" (IA) na revisão
-import { scoreDisciplines } from '@/utils/scoreDisciplines'
+import { computed, onMounted, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { getMe, logout } from "@/services/auth";
+import AttemptScoreDialog from "@/components/AttemptScoreDialog.vue";
+import QuestionResolution from "@/components/QuestionResolution.vue"; // botão "Ver resolução" (IA) na revisão
+import { scoreDisciplines } from "@/utils/scoreDisciplines";
 import {
   getExamResult,
   getLinkedStudents,
@@ -12,302 +12,325 @@ import {
   getStudentScore,
   getStudentScoreById,
   getTeacherExamResult,
-} from '@/services/exams'
-import ProfessorDashboardView from '@/views/ProfessorDashboardView.vue'
-import '../assets/simulados.css'
-import '../assets/dashboard.css'
-import '../assets/desempenho.css'
-import '../assets/simulado-real.css'
+} from "@/services/exams";
+import { formatQuestionMarkdown } from "@/utils/questionText";
+import ProfessorDashboardView from "@/views/ProfessorDashboardView.vue";
+import "../assets/simulados.css";
+import "../assets/dashboard.css";
+import "../assets/desempenho.css";
+import "../assets/simulado-real.css";
 
-const router = useRouter()
-const route = useRoute()
-const user = ref(null)
-const score = ref(null)
-const history = ref([])
-const scoreAttempts = ref([])
-const viewedStudent = ref(null)
-const isLoading = ref(true)
-const errorMessage = ref('')
-const review = ref(null)
-const isLoadingReview = ref(false)
-const selectedAttempt = ref(null)
-const selectedScoreAttempt = ref(null)
-let studentDashboardLoadSequence = 0
+const router = useRouter();
+const route = useRoute();
+const user = ref(null);
+const score = ref(null);
+const history = ref([]);
+const scoreAttempts = ref([]);
+const viewedStudent = ref(null);
+const isLoading = ref(true);
+const errorMessage = ref("");
+const review = ref(null);
+const isLoadingReview = ref(false);
+const selectedAttempt = ref(null);
+const selectedScoreAttempt = ref(null);
+let studentDashboardLoadSequence = 0;
 const isTeacher = computed(() =>
-  user.value?.roles?.some(role =>
-    ['teacher', 'professor'].includes(String(role).toLowerCase())
-  )
-)
-const isStudentDashboard = computed(() =>
-  isTeacher.value && Boolean(route.params.studentId)
-)
+  user.value?.roles?.some((role) =>
+    ["teacher", "professor"].includes(String(role).toLowerCase()),
+  ),
+);
+const isStudentDashboard = computed(
+  () => isTeacher.value && Boolean(route.params.studentId),
+);
 
-const userName = computed(() => user.value?.name?.trim() || 'Aluno')
+const userName = computed(() => user.value?.name?.trim() || "Aluno");
 const userInitial = computed(() =>
-  userName.value.charAt(0).toLocaleUpperCase('pt-BR')
-)
-const userRole = computed(() =>
-  isTeacher.value ? 'Professor' : 'Aluno'
-)
+  userName.value.charAt(0).toLocaleUpperCase("pt-BR"),
+);
+const userRole = computed(() => (isTeacher.value ? "Professor" : "Aluno"));
 
-const averagePercentage = computed(() =>
-  formatNumber(score.value?.average)
-)
+const averagePercentage = computed(() => formatNumber(score.value?.average));
 const questionsSolved = computed(() =>
-  Number(score.value?.numberOfQuestionsSolved ?? 0)
-)
+  Number(score.value?.numberOfQuestionsSolved ?? 0),
+);
 const attemptsCount = computed(() =>
-  Number(score.value?.examAttemptCount ?? 0)
-)
+  Number(score.value?.examAttemptCount ?? 0),
+);
 const weakestArea = computed(() => {
-  const performance = score.value?.performanceDisciplines
-  if (!performance) return null
+  const performance = score.value?.performanceDisciplines;
+  if (!performance) return null;
 
   const areas = scoreDisciplines
-    .map(area => ({
+    .map((area) => ({
       ...area,
       label: area.focusLabel,
       value: parseNumber(performance[area.key]),
     }))
-    .filter(area =>
-      area.value !== null
-      && scoreAttempts.value.some(attempt =>
-        attempt?.report?.[area.key]
-        && attempt.report.summary?.[area.key] != null
-        && Number(attempt.exam?.[area.questionCountKey]) > 0
-      )
-    )
+    .filter(
+      (area) =>
+        area.value !== null &&
+        scoreAttempts.value.some(
+          (attempt) =>
+            attempt?.report?.[area.key] &&
+            attempt.report.summary?.[area.key] != null &&
+            Number(attempt.exam?.[area.questionCountKey]) > 0,
+        ),
+    );
 
-  if (!areas.length) return null
+  if (!areas.length) return null;
   return areas.reduce((worst, area) =>
-    area.value < worst.value ? area : worst
-  )
-})
+    area.value < worst.value ? area : worst,
+  );
+});
 const weekDifference = computed(() => {
-  const evolution = score.value?.evolution ?? []
-  if (evolution.length < 2) return null
-  const current = parseNumber(evolution.at(-1)?.general)
-  const previous = parseNumber(evolution.at(-2)?.general)
-  if (current === null || previous === null) return null
-  return current - previous
-})
+  const evolution = score.value?.evolution ?? [];
+  if (evolution.length < 2) return null;
+  const current = parseNumber(evolution.at(-1)?.general);
+  const previous = parseNumber(evolution.at(-2)?.general);
+  if (current === null || previous === null) return null;
+  return current - previous;
+});
 
 function parseNumber(value) {
-  if (value === null || value === undefined || value === '') return null
-  const parsed = Number(String(value).replace(',', '.'))
-  return Number.isFinite(parsed) ? parsed : null
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(String(value).replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function formatNumber(value) {
-  const parsed = parseNumber(value)
+  const parsed = parseNumber(value);
   return parsed === null
-    ? '0%'
-    : `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(parsed)}%`
+    ? "0%"
+    : `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(parsed)}%`;
 }
 
 function formatLastAttempt(value) {
-  if (!value) return 'Nenhum simulado finalizado'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Nenhum simulado finalizado'
-  return `Último simulado em ${date.toLocaleDateString('pt-BR')}`
+  if (!value) return "Nenhum simulado finalizado";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Nenhum simulado finalizado";
+  return `Último simulado em ${date.toLocaleDateString("pt-BR")}`;
+}
+
+function reviewQuestionFiles(question) {
+  const content = [question.context, question.alternativesIntroduction]
+    .filter(Boolean)
+    .join("\n");
+
+  const inlineImages = [
+    ...content.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g),
+  ].map((match) => match[1]);
+
+  return [...new Set(question.files ?? [])].filter(
+    (file) => !inlineImages.includes(file),
+  );
 }
 
 function disciplineLabel(item) {
-  const report = item?.report
-  if (!report) return 'Simulado'
+  const report = item?.report;
+  if (!report) return "Simulado";
   const labels = [
-    report.math ? 'Matemática' : null,
-    report.nature ? 'Ciências da Natureza' : null,
-    report.languages ? 'Linguagens, Códigos e suas Tecnologias' : null,
-    report.humanities ? 'Ciências Humanas' : null,
-  ].filter(Boolean)
-  return labels.join(' + ') || 'Simulado'
+    report.math ? "Matemática" : null,
+    report.nature ? "Ciências da Natureza" : null,
+    report.languages ? "Linguagens, Códigos e suas Tecnologias" : null,
+    report.humanities ? "Ciências Humanas" : null,
+  ].filter(Boolean);
+  return labels.join(" + ") || "Simulado";
 }
 
 function attemptTitle(item) {
-  return item?.exam?.title || `ENEM ${item?.exam?.year || ''}`
+  return item?.exam?.title || `ENEM ${item?.exam?.year || ""}`;
 }
 
 function attemptPercentage(item) {
-  return formatNumber(item?.report?.summary?.totalPercentage)
+  return formatNumber(item?.report?.summary?.totalPercentage);
 }
 
 async function getAllStudentExamHistory(studentId) {
-  const pageSize = 50
-  const attempts = []
-  let offset = 0
+  const pageSize = 50;
+  const attempts = [];
+  let offset = 0;
 
   while (true) {
-    const response = await getStudentExamHistory(studentId, pageSize, offset)
-    const page = response?.exams ?? []
-    attempts.push(...page)
-    if (page.length < pageSize) return attempts
-    offset += page.length
+    const response = await getStudentExamHistory(studentId, pageSize, offset);
+    const page = response?.exams ?? [];
+    attempts.push(...page);
+    if (page.length < pageSize) return attempts;
+    offset += page.length;
   }
 }
 
 function openScore(item) {
-  selectedScoreAttempt.value = item
+  selectedScoreAttempt.value = item;
 }
 
 function closeScore() {
-  selectedScoreAttempt.value = null
+  selectedScoreAttempt.value = null;
 }
 
 function selectedLetter(question) {
-  const selected = question?.selectedAlternative
-  if (typeof selected === 'string') {
-    return selected.trim().toUpperCase() || ''
+  const selected = question?.selectedAlternative;
+  if (typeof selected === "string") {
+    return selected.trim().toUpperCase() || "";
   }
-  if (selected && typeof selected === 'object') {
-    return String(selected.letter ?? '').trim().toUpperCase()
+  if (selected && typeof selected === "object") {
+    return String(selected.letter ?? "")
+      .trim()
+      .toUpperCase();
   }
-  return ''
+  return "";
 }
 
 function normalizeReviewQuestions(questions) {
-  return (questions ?? []).map(question => {
-    const letter = selectedLetter(question)
+  return (questions ?? []).map((question) => {
+    const letter = selectedLetter(question);
     return {
       ...question,
       selectedAlternative: letter ? { letter } : null,
       isCorrect:
-        typeof question.isCorrect === 'boolean'
+        typeof question.isCorrect === "boolean"
           ? question.isCorrect
-          : Boolean(letter && String(question.correctAlternative).toUpperCase() === letter),
-    }
-  })
+          : Boolean(
+              letter &&
+              String(question.correctAlternative).toUpperCase() === letter,
+            ),
+    };
+  });
 }
 
 async function loadTeacherStudentDashboard(studentId) {
-  const loadSequence = ++studentDashboardLoadSequence
-  isLoading.value = true
-  errorMessage.value = ''
-  viewedStudent.value = null
-  score.value = null
-  history.value = []
-  scoreAttempts.value = []
+  const loadSequence = ++studentDashboardLoadSequence;
+  isLoading.value = true;
+  errorMessage.value = "";
+  viewedStudent.value = null;
+  score.value = null;
+  history.value = [];
+  scoreAttempts.value = [];
 
   try {
-    const linkedStudents = await getLinkedStudents()
-    if (loadSequence !== studentDashboardLoadSequence) return
+    const linkedStudents = await getLinkedStudents();
+    if (loadSequence !== studentDashboardLoadSequence) return;
 
     const student = linkedStudents.find(
-      item => String(item.id) === String(studentId)
-    )
+      (item) => String(item.id) === String(studentId),
+    );
     if (!student) {
-      throw new Error('Este aluno não está vinculado à sua conta de professor.')
+      throw new Error(
+        "Este aluno não está vinculado à sua conta de professor.",
+      );
     }
 
-    viewedStudent.value = student
+    viewedStudent.value = student;
     const [scoreResponse, historyResponse] = await Promise.all([
       getStudentScoreById(student.id),
       getAllStudentExamHistory(student.id),
-    ])
-    if (loadSequence !== studentDashboardLoadSequence) return
+    ]);
+    if (loadSequence !== studentDashboardLoadSequence) return;
 
-    score.value = scoreResponse
-    scoreAttempts.value = historyResponse
-    history.value = historyResponse.slice(0, 3)
+    score.value = scoreResponse;
+    scoreAttempts.value = historyResponse;
+    history.value = historyResponse.slice(0, 3);
   } catch (error) {
     if (loadSequence === studentDashboardLoadSequence) {
-      errorMessage.value = error.message || 'Não foi possível carregar o dashboard do aluno.'
+      errorMessage.value =
+        error.message || "Não foi possível carregar o dashboard do aluno.";
     }
   } finally {
     if (loadSequence === studentDashboardLoadSequence) {
-      isLoading.value = false
+      isLoading.value = false;
     }
   }
 }
 
 async function openReview(item) {
-  const attemptId = item?.attemptId || item?.id
+  const attemptId = item?.attemptId || item?.id;
   if (!attemptId) {
-    errorMessage.value = 'Não foi possível identificar este simulado.'
-    return
+    errorMessage.value = "Não foi possível identificar este simulado.";
+    return;
   }
 
-  selectedAttempt.value = item
-  isLoadingReview.value = true
-  errorMessage.value = ''
+  selectedAttempt.value = item;
+  isLoadingReview.value = true;
+  errorMessage.value = "";
   try {
     const response = isTeacher.value
       ? await getTeacherExamResult(attemptId, 50, 0)
-      : await getExamResult(attemptId, 50, 0)
+      : await getExamResult(attemptId, 50, 0);
     review.value = {
       attemptId,
       summary: item,
       details: response,
       questions: normalizeReviewQuestions(response.questions),
-    }
+    };
   } catch (error) {
-    errorMessage.value = error.message || 'Não foi possível carregar o resultado.'
+    errorMessage.value =
+      error.message || "Não foi possível carregar o resultado.";
   } finally {
-    isLoadingReview.value = false
+    isLoadingReview.value = false;
   }
 }
 
 async function loadMoreReviewQuestions() {
-  if (!review.value?.details?.metadata?.hasMore) return
-  const offset = review.value.questions.length
+  if (!review.value?.details?.metadata?.hasMore) return;
+  const offset = review.value.questions.length;
   const response = isTeacher.value
     ? await getTeacherExamResult(review.value.attemptId, 50, offset)
-    : await getExamResult(review.value.attemptId, 50, offset)
-  review.value.questions.push(...normalizeReviewQuestions(response.questions))
-  review.value.details.metadata = response.metadata
+    : await getExamResult(review.value.attemptId, 50, offset);
+  review.value.questions.push(...normalizeReviewQuestions(response.questions));
+  review.value.details.metadata = response.metadata;
 }
 
 function closeReview() {
-  review.value = null
-  selectedAttempt.value = null
+  review.value = null;
+  selectedAttempt.value = null;
 }
 
 async function handleLogout() {
-  await logout()
-  await router.push({ name: 'home' })
+  await logout();
+  await router.push({ name: "home" });
 }
 
 watch(
   () => route.params.studentId,
   (studentId) => {
-    if (!user.value || !isTeacher.value) return
+    if (!user.value || !isTeacher.value) return;
     if (studentId) {
-      void loadTeacherStudentDashboard(studentId)
-      return
+      void loadTeacherStudentDashboard(studentId);
+      return;
     }
 
-    studentDashboardLoadSequence += 1
-    viewedStudent.value = null
-    score.value = null
-    history.value = []
-    scoreAttempts.value = []
-    errorMessage.value = ''
-    isLoading.value = false
-  }
-)
+    studentDashboardLoadSequence += 1;
+    viewedStudent.value = null;
+    score.value = null;
+    history.value = [];
+    scoreAttempts.value = [];
+    errorMessage.value = "";
+    isLoading.value = false;
+  },
+);
 
 onMounted(async () => {
   try {
-    user.value = await getMe()
+    user.value = await getMe();
     if (isTeacher.value) {
       if (route.params.studentId) {
-        await loadTeacherStudentDashboard(route.params.studentId)
+        await loadTeacherStudentDashboard(route.params.studentId);
       }
-      return
+      return;
     }
     const [scoreResponse, historyResponse] = await Promise.all([
       getStudentScore(),
       getAllStudentExamHistory(user.value.id),
-    ])
-    score.value = scoreResponse
-    scoreAttempts.value = historyResponse
-    history.value = historyResponse.slice(0, 3)
+    ]);
+    score.value = scoreResponse;
+    scoreAttempts.value = historyResponse;
+    history.value = historyResponse.slice(0, 3);
   } catch (error) {
-    errorMessage.value = error.message || 'Não foi possível carregar a página inicial.'
+    errorMessage.value =
+      error.message || "Não foi possível carregar a página inicial.";
   } finally {
-    isLoading.value = false
+    isLoading.value = false;
   }
-})
+});
 </script>
 
 <template>
@@ -319,17 +342,31 @@ onMounted(async () => {
 
   <div v-else class="dashboard-page dashboard-shell">
     <aside class="simulados-sidebar" aria-label="Menu principal">
-      <RouterLink class="brand" :to="{ name: 'home' }" aria-label="Questibular — página inicial">
+      <RouterLink
+        class="brand"
+        :to="{ name: 'home' }"
+        aria-label="Questibular — página inicial"
+      >
         <span class="brand-mark" aria-hidden="true">Q</span>
         <span class="brand-name">Questibular</span>
       </RouterLink>
 
-      <nav class="simulados-nav" :aria-label="isTeacher ? 'Navegação do professor' : 'Navegação do aluno'">
+      <nav
+        class="simulados-nav"
+        :aria-label="
+          isTeacher ? 'Navegação do professor' : 'Navegação do aluno'
+        "
+      >
         <template v-if="isTeacher">
-          <RouterLink class="simulados-nav-link" :to="{ name: 'dashboard' }">Início</RouterLink>
+          <RouterLink class="simulados-nav-link" :to="{ name: 'dashboard' }"
+            >Início</RouterLink
+          >
           <RouterLink
             class="simulados-nav-link"
-            :to="{ name: 'student-dashboard', params: { studentId: route.params.studentId } }"
+            :to="{
+              name: 'student-dashboard',
+              params: { studentId: route.params.studentId },
+            }"
             aria-current="page"
           >
             Meus alunos
@@ -337,24 +374,52 @@ onMounted(async () => {
           <RouterLink
             v-if="route.params.studentId"
             class="simulados-nav-link"
-            :to="{ name: 'teacher-feedbacks', params: { studentId: route.params.studentId } }"
+            :to="{
+              name: 'teacher-feedbacks',
+              params: { studentId: route.params.studentId },
+            }"
           >
             Feedbacks
           </RouterLink>
-          <span v-else class="simulados-nav-link" role="link" aria-disabled="true">Feedbacks</span>
-          <RouterLink class="simulados-nav-link" :to="{ name: 'question-archive' }">Acervo de questões</RouterLink>
+          <span
+            v-else
+            class="simulados-nav-link"
+            role="link"
+            aria-disabled="true"
+            >Feedbacks</span
+          >
+          <RouterLink
+            class="simulados-nav-link"
+            :to="{ name: 'question-archive' }"
+            >Acervo de questões</RouterLink
+          >
         </template>
         <template v-else>
-          <RouterLink class="simulados-nav-link" :to="{ name: 'dashboard' }" aria-current="page">Início</RouterLink>
-          <RouterLink class="simulados-nav-link" :to="{ name: 'question-archive' }">Acervo de questões</RouterLink>
-          <RouterLink class="simulados-nav-link" :to="{ name: 'simulados' }">Simulados</RouterLink>
-          <RouterLink class="simulados-nav-link" :to="{ name: 'desempenho' }">Meu desempenho</RouterLink>
+          <RouterLink
+            class="simulados-nav-link"
+            :to="{ name: 'dashboard' }"
+            aria-current="page"
+            >Início</RouterLink
+          >
+          <RouterLink
+            class="simulados-nav-link"
+            :to="{ name: 'question-archive' }"
+            >Acervo de questões</RouterLink
+          >
+          <RouterLink class="simulados-nav-link" :to="{ name: 'simulados' }"
+            >Simulados</RouterLink
+          >
+          <RouterLink class="simulados-nav-link" :to="{ name: 'desempenho' }"
+            >Meu desempenho</RouterLink
+          >
         </template>
       </nav>
 
       <details class="simulados-user-menu">
         <summary class="simulados-user">
-          <span class="simulados-user-avatar" aria-hidden="true">{{ userInitial }}</span>
+          <span class="simulados-user-avatar" aria-hidden="true">{{
+            userInitial
+          }}</span>
           <span class="simulados-user-details">
             <span class="simulados-user-name">{{ userName }}</span>
             <span class="simulados-user-role">{{ userRole }}</span>
@@ -374,9 +439,13 @@ onMounted(async () => {
       <header class="dashboard-welcome">
         <div>
           <template v-if="isStudentDashboard">
-            <h1>{{ viewedStudent?.name || 'Dashboard do aluno' }}</h1>
+            <h1>{{ viewedStudent?.name || "Dashboard do aluno" }}</h1>
             <p>
-              {{ viewedStudent ? 'Acompanhamento de desempenho do aluno.' : 'Carregando dados do aluno...' }}
+              {{
+                viewedStudent
+                  ? "Acompanhamento de desempenho do aluno."
+                  : "Carregando dados do aluno..."
+              }}
             </p>
           </template>
           <template v-else>
@@ -393,8 +462,12 @@ onMounted(async () => {
         </RouterLink>
       </header>
 
-      <p v-if="isLoading" class="alert alert-light" role="status">Carregando seus dados...</p>
-      <p v-else-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</p>
+      <p v-if="isLoading" class="alert alert-light" role="status">
+        Carregando seus dados...
+      </p>
+      <p v-else-if="errorMessage" class="alert alert-danger" role="alert">
+        {{ errorMessage }}
+      </p>
 
       <template v-else>
         <section class="dashboard-stat-grid" aria-label="Resumo de desempenho">
@@ -409,8 +482,13 @@ onMounted(async () => {
           <article class="dashboard-stat">
             <span>Taxa de acerto</span>
             <strong>{{ averagePercentage }}</strong>
-            <small v-if="weekDifference !== null" :class="{ 'is-negative': weekDifference < 0 }">
-              {{ weekDifference >= 0 ? '+' : '' }}{{ formatNumber(Math.abs(weekDifference)) }} vs. simulado anterior
+            <small
+              v-if="weekDifference !== null"
+              :class="{ 'is-negative': weekDifference < 0 }"
+            >
+              {{ weekDifference >= 0 ? "+" : ""
+              }}{{ formatNumber(Math.abs(weekDifference)) }} vs. simulado
+              anterior
             </small>
           </article>
 
@@ -421,21 +499,30 @@ onMounted(async () => {
           </article>
         </section>
 
-        <section class="dashboard-study" aria-labelledby="dashboard-study-title">
+        <section
+          class="dashboard-study"
+          aria-labelledby="dashboard-study-title"
+        >
           <h2 id="dashboard-study-title">Continue de onde parou</h2>
 
           <div class="dashboard-study-grid">
             <div>
               <div v-if="history.length" class="dashboard-study-list">
-                <article v-for="item in history" :key="item.attemptId" class="dashboard-study-item">
+                <article
+                  v-for="item in history"
+                  :key="item.attemptId"
+                  class="dashboard-study-item"
+                >
                   <div class="dashboard-study-tag">
-                    {{ item.exam?.title || `ENEM ${item.exam?.year || ''}` }}
+                    {{ item.exam?.title || `ENEM ${item.exam?.year || ""}` }}
                   </div>
                   <div class="dashboard-study-info">
                     <h3>{{ disciplineLabel(item) }}</h3>
                     <p>
                       {{ item.report?.questionCount ?? 0 }} questões
-                      <span v-if="attemptPercentage(item) !== '0%'"> · {{ attemptPercentage(item) }} de acertos</span>
+                      <span v-if="attemptPercentage(item) !== '0%'">
+                        · {{ attemptPercentage(item) }} de acertos</span
+                      >
                     </p>
                   </div>
                   <div class="dashboard-study-actions">
@@ -453,35 +540,69 @@ onMounted(async () => {
                       :disabled="isLoadingReview"
                       @click="openReview(item)"
                     >
-                      {{ isLoadingReview && selectedAttempt === item ? 'Carregando...' : 'Revisar' }}
+                      {{
+                        isLoadingReview && selectedAttempt === item
+                          ? "Carregando..."
+                          : "Revisar"
+                      }}
                     </button>
                   </div>
                 </article>
               </div>
 
               <div v-else class="dashboard-study-empty">
-                <p>{{ isTeacher ? 'Este aluno ainda não finalizou simulados.' : 'Você ainda não finalizou simulados.' }}</p>
-                <RouterLink v-if="!isTeacher" class="btn btn-qb" :to="{ name: 'simulados' }">
+                <p>
+                  {{
+                    isTeacher
+                      ? "Este aluno ainda não finalizou simulados."
+                      : "Você ainda não finalizou simulados."
+                  }}
+                </p>
+                <RouterLink
+                  v-if="!isTeacher"
+                  class="btn btn-qb"
+                  :to="{ name: 'simulados' }"
+                >
                   Iniciar simulado
                 </RouterLink>
               </div>
             </div>
 
-            <article class="dashboard-focus-card" aria-labelledby="dashboard-focus-title">
+            <article
+              class="dashboard-focus-card"
+              aria-labelledby="dashboard-focus-title"
+            >
               <span class="dashboard-focus-label">Área para melhorar</span>
               <h3 id="dashboard-focus-title">
-                {{ weakestArea?.label || 'Ainda sem dados' }}
+                {{ weakestArea?.label || "Ainda sem dados" }}
               </h3>
               <p v-if="weakestArea">
-                {{ isTeacher ? 'A taxa atual do aluno nesta área é de' : 'Sua taxa atual nesta área é de' }}
-                <strong>{{ formatNumber(weakestArea.value) }}</strong>.
-                {{ isTeacher ? 'Esta é a área com menor aproveitamento.' : 'Foque neste conteúdo nas próximas questões.' }}
+                {{
+                  isTeacher
+                    ? "A taxa atual do aluno nesta área é de"
+                    : "Sua taxa atual nesta área é de"
+                }}
+                <strong>{{ formatNumber(weakestArea.value) }}</strong
+                >.
+                {{
+                  isTeacher
+                    ? "Esta é a área com menor aproveitamento."
+                    : "Foque neste conteúdo nas próximas questões."
+                }}
               </p>
               <p v-else-if="attemptsCount > 0">
-                {{ isTeacher ? 'Ainda não há pontuação por área nos simulados deste aluno para indicar uma matéria.' : 'Ainda não há pontuação por área nos seus simulados para indicar uma matéria.' }}
+                {{
+                  isTeacher
+                    ? "Ainda não há pontuação por área nos simulados deste aluno para indicar uma matéria."
+                    : "Ainda não há pontuação por área nos seus simulados para indicar uma matéria."
+                }}
               </p>
               <p v-else>
-                {{ isTeacher ? 'O aluno precisa finalizar simulados para identificarmos a principal área de melhoria.' : 'Finalize simulados para identificarmos sua principal área de melhoria.' }}
+                {{
+                  isTeacher
+                    ? "O aluno precisa finalizar simulados para identificarmos a principal área de melhoria."
+                    : "Finalize simulados para identificarmos sua principal área de melhoria."
+                }}
               </p>
               <RouterLink
                 v-if="!isTeacher && weakestArea"
@@ -506,51 +627,84 @@ onMounted(async () => {
       @close="closeScore"
     />
 
-    <div v-if="review" class="desempenho-review" role="dialog" aria-modal="true" aria-labelledby="review-title">
+    <div
+      v-if="review"
+      class="desempenho-review"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-title"
+    >
       <section class="desempenho-review-panel">
         <header>
           <div>
             <h2 id="review-title">{{ attemptTitle(review.summary) }}</h2>
             <p>Revisão das respostas e gabaritos</p>
           </div>
-          <button type="button" class="desempenho-review-close" aria-label="Fechar revisão" @click="closeReview">
+          <button
+            type="button"
+            class="desempenho-review-close"
+            aria-label="Fechar revisão"
+            @click="closeReview"
+          >
             <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </header>
 
         <div class="desempenho-review-list">
-          <article v-for="question in review.questions" :key="question.index" class="desempenho-review-question">
+          <article
+            v-for="question in review.questions"
+            :key="question.index"
+            class="desempenho-review-question"
+          >
             <div class="desempenho-review-question-heading">
-              <strong>{{ question.title || `Questão ${question.index}` }}</strong>
+              <strong>{{
+                question.title || `Questão ${question.index}`
+              }}</strong>
               <span :class="question.isCorrect ? 'is-correct' : 'is-wrong'">
-                {{ question.isCorrect ? 'Acertou' : 'Errou' }}
+                {{ question.isCorrect ? "Acertou" : "Errou" }}
               </span>
             </div>
 
             <p v-if="!question.isCorrect" class="desempenho-answer-summary">
-              Sua resposta: <b>{{ question.selectedAlternative?.letter || 'Não respondida' }}</b>
+              Sua resposta:
+              <b>{{
+                question.selectedAlternative?.letter || "Não respondida"
+              }}</b>
               <span aria-hidden="true"> · </span>
-              Resposta correta: <b>{{ question.correctAlternative || 'Não informada' }}</b>
+              Resposta correta:
+              <b>{{ question.correctAlternative || "Não informada" }}</b>
             </p>
 
-            <p v-if="question.context" class="desempenho-question-context">{{ question.context }}</p>
+            <p
+              v-if="question.context"
+              class="desempenho-question-context"
+              v-html="formatQuestionMarkdown(question.context)"
+            ></p>
 
-            <figure v-for="file in question.files ?? []" :key="file">
+            <figure v-for="file in reviewQuestionFiles(question)" :key="file">
               <img :src="file" :alt="`Imagem da questão ${question.index}`" />
             </figure>
+
+            <p
+              v-if="question.alternativesIntroduction"
+              class="desempenho-question-context"
+              v-html="formatQuestionMarkdown(question.alternativesIntroduction)"
+            ></p>
 
             <ul class="desempenho-review-alternatives">
               <li
                 v-for="alternative in question.alternatives ?? []"
                 :key="alternative.letter"
                 :class="{
-                  'is-selected': question.selectedAlternative?.letter === alternative.letter,
-                  'is-correct': question.correctAlternative === alternative.letter,
+                  'is-selected':
+                    question.selectedAlternative?.letter === alternative.letter,
+                  'is-correct':
+                    question.correctAlternative === alternative.letter,
                 }"
               >
                 <b>{{ alternative.letter }}</b>
                 <span>
-                  {{ alternative.text || 'Alternativa com imagem' }}
+                  {{ alternative.text || "Alternativa com imagem" }}
                   <small
                     v-if="question.correctAlternative === alternative.letter"
                     class="desempenho-answer-label is-correct-label"
@@ -558,14 +712,25 @@ onMounted(async () => {
                     Resposta correta
                   </small>
                   <small
-                    v-if="question.selectedAlternative?.letter === alternative.letter"
+                    v-if="
+                      question.selectedAlternative?.letter ===
+                      alternative.letter
+                    "
                     class="desempenho-answer-label"
-                    :class="question.correctAlternative === alternative.letter ? 'is-correct-label' : 'is-selected-label'"
+                    :class="
+                      question.correctAlternative === alternative.letter
+                        ? 'is-correct-label'
+                        : 'is-selected-label'
+                    "
                   >
                     Sua resposta
                   </small>
                 </span>
-                <img v-if="alternative.file" :src="alternative.file" :alt="`Alternativa ${alternative.letter}`" />
+                <img
+                  v-if="alternative.file"
+                  :src="alternative.file"
+                  :alt="`Alternativa ${alternative.letter}`"
+                />
               </li>
             </ul>
 
@@ -575,7 +740,11 @@ onMounted(async () => {
         </div>
 
         <footer v-if="review.details?.metadata?.hasMore">
-          <button type="button" class="btn btn-qb" @click="loadMoreReviewQuestions">
+          <button
+            type="button"
+            class="btn btn-qb"
+            @click="loadMoreReviewQuestions"
+          >
             Carregar próximas questões
           </button>
         </footer>

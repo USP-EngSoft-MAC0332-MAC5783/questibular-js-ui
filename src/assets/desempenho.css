@@ -331,11 +331,17 @@
   line-height: 1.55;
 }
 
-.desempenho-review-question figure img,
-.desempenho-review-alternatives img {
-  display: block;
-  max-width: 100%;
+.desempenho-review-alternatives li {
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+
+.desempenho-review-alternatives li > img {
+  grid-column: 2;
+  max-width: min(100%, 440px);
+  max-height: 280px;
+  width: auto;
   height: auto;
+  object-fit: contain;
 }
 
 .desempenho-review-alternatives {
@@ -454,27 +460,36 @@
   }
 }
 
-:root[data-theme='dark'] .desempenho-summary article,
-:root[data-theme='dark'] .desempenho-card,
-:root[data-theme='dark'] .desempenho-history-item,
-:root[data-theme='dark'] .desempenho-review-panel,
-:root[data-theme='dark'] .desempenho-review-question,
-:root[data-theme='dark'] .desempenho-review-alternatives li,
-:root[data-theme='dark'] .desempenho-history-actions button,
-:root[data-theme='dark'] .desempenho-review-close {
+:root[data-theme="dark"] .desempenho-summary article,
+:root[data-theme="dark"] .desempenho-card,
+:root[data-theme="dark"] .desempenho-history-item,
+:root[data-theme="dark"] .desempenho-review-panel,
+:root[data-theme="dark"] .desempenho-review-question,
+:root[data-theme="dark"] .desempenho-review-alternatives li,
+:root[data-theme="dark"] .desempenho-history-actions button,
+:root[data-theme="dark"] .desempenho-review-close {
   background: #11182a;
   border-color: #25304a;
   color: #f4f7ff;
 }
 
-:root[data-theme='dark'] .desempenho-review-alternatives li.is-correct {
+:root[data-theme="dark"] .desempenho-review-alternatives li.is-correct {
   color: #9ae6b8;
   background: #153526;
   border-color: #4f9369;
 }
 
-:root[data-theme='dark'] .desempenho-review-alternatives li.is-selected:not(.is-correct) {
+:root[data-theme="dark"]
+  .desempenho-review-alternatives
+  li.is-selected:not(.is-correct) {
   color: #ffadb6;
   background: #351820;
   border-color: #a95c68;
+}
+
+.desempenho-question-context img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 12px 0;
 }
