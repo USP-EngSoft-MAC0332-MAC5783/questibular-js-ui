@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   registerTeacher: vi.fn(),
   logout: vi.fn(),
   getMe: vi.fn(),
+  forgotPassword: vi.fn(),
+  resetPassword: vi.fn(),
   getStudentScore: vi.fn(),
   getStudentScoreById: vi.fn(),
   getStudentExamHistory: vi.fn(),
@@ -17,7 +19,10 @@ const mocks = vi.hoisted(() => ({
   getExamResult: vi.fn(),
   getTeacherExamResult: vi.fn(),
   getLinkedStudents: vi.fn(),
-  getAvailableStudents: vi.fn(),
+  getTeacherClasses: vi.fn(),
+  getTeacherClassStudents: vi.fn(),
+  createTeacherClass: vi.fn(),
+  deleteTeacherClass: vi.fn(),
   linkStudent: vi.fn(),
   unlinkStudent: vi.fn(),
   getAvailableExams: vi.fn(),
@@ -43,6 +48,8 @@ vi.mock('@/services/auth', () => ({
   registerTeacher: mocks.registerTeacher,
   logout: mocks.logout,
   getMe: mocks.getMe,
+  forgotPassword: mocks.forgotPassword,
+  resetPassword: mocks.resetPassword,
 }))
 
 vi.mock('@/services/exams', () => ({
@@ -53,7 +60,10 @@ vi.mock('@/services/exams', () => ({
   getExamResult: mocks.getExamResult,
   getTeacherExamResult: mocks.getTeacherExamResult,
   getLinkedStudents: mocks.getLinkedStudents,
-  getAvailableStudents: mocks.getAvailableStudents,
+  getTeacherClasses: mocks.getTeacherClasses,
+  getTeacherClassStudents: mocks.getTeacherClassStudents,
+  createTeacherClass: mocks.createTeacherClass,
+  deleteTeacherClass: mocks.deleteTeacherClass,
   linkStudent: mocks.linkStudent,
   unlinkStudent: mocks.unlinkStudent,
   getAvailableExams: mocks.getAvailableExams,
@@ -121,6 +131,8 @@ beforeEach(() => {
   mocks.registerTeacher.mockResolvedValue({})
   mocks.logout.mockResolvedValue()
   mocks.getMe.mockResolvedValue(student)
+  mocks.forgotPassword.mockResolvedValue({})
+  mocks.resetPassword.mockResolvedValue({})
   mocks.getStudentScore.mockResolvedValue({ average: 75, numberOfQuestionsSolved: 12, examAttemptCount: 1 })
   mocks.getStudentScoreById.mockResolvedValue({ average: 75 })
   mocks.getStudentExamHistory.mockResolvedValue({ exams: [] })
@@ -128,7 +140,10 @@ beforeEach(() => {
   mocks.getExamResult.mockResolvedValue({ questions: [], metadata: { hasMore: false } })
   mocks.getTeacherExamResult.mockResolvedValue({ questions: [], metadata: { hasMore: false } })
   mocks.getLinkedStudents.mockResolvedValue([])
-  mocks.getAvailableStudents.mockResolvedValue([])
+  mocks.getTeacherClasses.mockResolvedValue([])
+  mocks.getTeacherClassStudents.mockResolvedValue([])
+  mocks.createTeacherClass.mockResolvedValue({ id: 'c1', code: 'ESC-3A' })
+  mocks.deleteTeacherClass.mockResolvedValue(true)
   mocks.linkStudent.mockResolvedValue(true)
   mocks.unlinkStudent.mockResolvedValue(true)
   mocks.getAvailableExams.mockResolvedValue({
@@ -189,11 +204,21 @@ describe('telas públicas e autenticação', () => {
     await wrapper.get('button.forgot-link').trigger('click')
     expect(wrapper.find('#recovery-email').element.value).toBe('ana@example.com')
     await wrapper.get('#recovery-panel').trigger('submit')
-    expect(wrapper.get('[role="status"]').text()).toContain('endpoint de recuperação')
-    await wrapper.get('#reset-password-tab').trigger('click')
+    await flushPromises()
+    expect(mocks.forgotPassword).toHaveBeenCalledWith('ana@example.com')
+    expect(wrapper.get('[role="status"]').text()).toContain('enviamos o código de recuperação')
+
     expect(wrapper.find('#recovery-code').exists()).toBe(true)
+    await wrapper.get('#recovery-code').setValue('123456')
+    await wrapper.get('#recovery-new-password').setValue('NovaSenha123!')
     await wrapper.get('#recovery-panel').trigger('submit')
-    expect(wrapper.get('[role="status"]').text()).toContain('validar o código')
+    await flushPromises()
+    expect(mocks.resetPassword).toHaveBeenCalledWith({
+      email: 'ana@example.com',
+      token: '123456',
+      newPassword: 'NovaSenha123!',
+    })
+    expect(wrapper.get('[role="status"]').text()).toContain('Senha redefinida com sucesso!')
     await wrapper.get('button.recovery-close').trigger('click')
 
     mocks.login.mockResolvedValueOnce({ user: teacher })
@@ -233,18 +258,14 @@ describe('telas públicas e autenticação', () => {
     expect(mocks.registerStudent).not.toHaveBeenCalled()
 
     await wrapper.find('#signup-confirm-password').setValue('Senha123!')
-    await wrapper.find('#signup-class-code').setValue('3A')
-    await wrapper.find('form').trigger('submit')
-    expect(wrapper.get('[role="alert"]').text()).toContain('ainda não está disponível')
-    expect(mocks.registerStudent).not.toHaveBeenCalled()
-
-    await wrapper.find('#signup-class-code').setValue('')
+    await wrapper.find('#student-class-code').setValue('esc-3a')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(mocks.registerStudent).toHaveBeenCalledWith({
       name: 'Ana Silva',
       email: 'ana@example.com',
       password: 'Senha123!',
+      classCode: 'ESC-3A',
     })
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'login-aluno',
@@ -263,8 +284,6 @@ describe('telas públicas e autenticação', () => {
     await wrapper.find('#email').setValue('bia@escola.edu.br')
     await wrapper.find('#senha').setValue('Senha123!')
     await wrapper.find('#confirmarSenha').setValue('Senha123!')
-    await wrapper.find('#redeEnsino').setValue('Rede estadual')
-    await wrapper.find('#escola').setValue('Escola Central')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(mocks.registerTeacher).toHaveBeenCalledWith({
@@ -430,7 +449,6 @@ describe('acervo e área do professor', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
     await wrapper.get('button.question-archive-primary-button').trigger('click')
     expect(wrapper.get('[role="status"]').text()).toContain('Resposta correta: A')
-    // Mostrar resposta também abre a resolução por IA (a questão do mock não tem resolução)
     expect(wrapper.get('.question-resolution-panel').text()).toContain('RESOLUÇÃO CRIADA POR IA')
     expect(wrapper.text()).toContain('(Questão sem resolução)')
     await wrapper.get('button[aria-label="Fechar questão"]').trigger('click')
@@ -452,14 +470,12 @@ describe('acervo e área do professor', () => {
     const cards = wrapper.findAll('button.question-archive-card')
     expect(cards[0].get('.question-archive-card-subtopics').text()).toContain('Razão e proporção')
     expect(cards[0].text()).toContain('Porcentagem')
-    // Questão sem subtópicos não mostra a área de etiquetas.
     expect(cards[2].find('.question-archive-card-subtopics').exists()).toBe(false)
 
     await wrapper.get('.question-archive-subtopic-filter select').setValue('MAT_TRIGONOMETRIA_TRIANGULO')
     expect(wrapper.findAll('button.question-archive-card')).toHaveLength(1)
     expect(wrapper.text()).toContain('Questão de Trigonometria')
 
-    // "Ver em todos os anos" carrega as outras provas e mantém o subtópico escolhido.
     await wrapper.get('.question-archive-subtopic-all-years').trigger('click')
     await flushPromises()
     expect(mocks.getQuestionArchiveQuestions).toHaveBeenCalledWith(2024, expect.anything())
@@ -469,7 +485,6 @@ describe('acervo e área do professor', () => {
 
     await wrapper.get('.question-archive-subtopic-filter select').setValue('')
     await wrapper.get('input[type="search"]').setValue('porcentagem')
-    // Em todos os anos, a mesma questão do mock aparece uma vez por ano (2024 e 2023).
     expect(wrapper.findAll('button.question-archive-card')).toHaveLength(2)
     expect(wrapper.text()).toContain('Questão de Proporção')
   })
@@ -486,7 +501,6 @@ describe('acervo e área do professor', () => {
     expect(mocks.getQuestionArchiveQuestions).toHaveBeenCalledWith(2023, expect.anything())
     expect(wrapper.text()).toContain('ENEM todos os anos')
     expect(wrapper.get('.question-archive-subtopic-filter select').element.value).toBe('MAT_RAZAO_PROPORCAO')
-    // Uma questão de proporção por ano (2024 e 2023); a de trigonometria fica de fora.
     expect(wrapper.findAll('button.question-archive-card')).toHaveLength(2)
     expect(wrapper.text()).not.toContain('Questão de Trigonometria')
   })
@@ -497,8 +511,9 @@ describe('acervo e área do professor', () => {
       { id: 's2', name: 'Beto', email: 'beto@example.com', lastExamAccuracy: 60 },
     ]
     mocks.getLinkedStudents.mockResolvedValue(linked)
-    mocks.getAvailableStudents.mockResolvedValue([
-      { id: 's3', name: 'Carla', email: 'carla@example.com' },
+    mocks.getTeacherClasses.mockResolvedValue([{ id: 'c1', code: 'ESC-3A' }])
+    mocks.getTeacherClassStudents.mockResolvedValue([
+      { id: 's3', name: 'Carla', email: 'carla@example.com', isLinked: false },
     ])
     const wrapper = mountScreen(ProfessorDashboardView, {
       props: { user: teacher },
@@ -508,7 +523,12 @@ describe('acervo e área do professor', () => {
     await wrapper.get('.professor-student-card').trigger('click')
     expect(localStorage.getItem('@Questibular:selectedStudentId')).toBe('s1')
 
-    await wrapper.get('button.professor-link-button').trigger('click')
+    const openLinkStudentModal = () =>
+      wrapper.findAll('button.professor-link-button')
+        .find(button => button.text().includes('Vincular aluno'))
+        .trigger('click')
+
+    await openLinkStudentModal()
     await flushPromises()
     await wrapper.get('input[type="search"]').setValue('carla')
     expect(wrapper.text()).toContain('Carla')
@@ -517,7 +537,7 @@ describe('acervo e área do professor', () => {
     expect(mocks.linkStudent).toHaveBeenCalledWith('s3')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
 
-    await wrapper.get('button.professor-link-button').trigger('click')
+    await openLinkStudentModal()
     await flushPromises()
     await wrapper.get('.professor-manual-link .btn-qb').trigger('click')
     expect(wrapper.get('.professor-link-message').text()).toContain('Informe o ID do aluno.')
